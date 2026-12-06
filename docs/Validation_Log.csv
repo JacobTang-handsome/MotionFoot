@@ -1,0 +1,6 @@
+date,variant_id,fixture_id,subject_id,shoe_id,session_or_trial,phase,reference_file,metric,value,unit,pass_or_fail,notes
+,,,,,,bench,,,,,,
+,,,,,,static_reference,,,,,,
+,,,,,,video,,,,,,
+,,,,,,repeat_session,,,,,,
+,,,,,,user_feedback,,,,,,

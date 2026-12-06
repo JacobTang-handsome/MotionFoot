@@ -1,0 +1,14 @@
+{
+  "layout_id": "example-approximate-mm",
+  "channels": [
+    {"name":"L_heel","x_mm":0,"y_mm":24},
+    {"name":"L_m1","x_mm":33,"y_mm":170},
+    {"name":"L_m5","x_mm":-34,"y_mm":159},
+    {"name":"L_hallux","x_mm":24,"y_mm":215},
+    {"name":"R_heel","x_mm":0,"y_mm":24},
+    {"name":"R_m1","x_mm":-33,"y_mm":170},
+    {"name":"R_m5","x_mm":34,"y_mm":159},
+    {"name":"R_hallux","x_mm":-24,"y_mm":215}
+  ],
+  "min_foot_n":20
+}

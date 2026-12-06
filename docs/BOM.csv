@@ -1,0 +1,11 @@
+阶段,数量,器件或材料,规格或料号,估算人民币单价,用途,采购参考
+首单,2,柔性压阻力传感器,DF9-40 20kg版本 A-8052,20–35,先验证两片之间差异与实际叠层量程,https://www.taydaelectronics.com/df9-40-pressure-sensor-0-20kg.html
+首单,1,8路ADC,MCP3208-CI/P PDIP-16 LCSC C1543277,25–50,面包板单芯片扫描八路,https://www.lcsc.com/product-detail/analog-to-digital-converters-adc_microchip-mcp3208-ci-p_C1543277.html
+复用,1,MCU,Seeed XIAO nRF52840 Sense,0,复用 SportTag 开发板时无需新购,https://wiki.seeedstudio.com/XIAO_BLE/
+首单或复用,1套,阻容与小面包板,1% 10kΩ和4.7kΩ各10个 X7R 100nF十个 1µF与10µF各两只,10–25,每通道分压与就地滤波,
+首单或复用,1套,薄膜引出接头和软线,与实收传感器引线机械规格匹配 26–30 AWG 柔性线,10–30,供电和模拟线应力释放,
+首单或复用,1套,鞋垫材料,备用平鞋垫 薄PET载体 薄EVA覆盖层 织物胶带,20–45,搭可拆卸四点原型并做对照,
+通过单点后,+6至8,同批柔性压阻力传感器,DF9-40 20kg版本另加最多2片备用,20–35,共八片装机 如可行找同批 限带入实验样件,
+参考设备,2,同高度双秤,能输出稳定实时读数且可用已知砝码校核,优先借用,静态双脚份额参考,
+参考设备,1套,确认量程的台架夹具,校准过的力计或砝码夹具与防倾倒底座,优先借用,点力标定及加载卸载,
+条件替换,1–2,较大量程候选,Tekscan A201 high 445N并配参考读出电路,另询价,确认局部负荷量程不足时对照 包括模拟前端改动,https://www.tekscan.com/products-solutions/force-sensors/a201?tab=specifications

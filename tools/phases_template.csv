@@ -1,0 +1,4 @@
+rep,phase,start_s,end_s
+1,descent,11,12.25
+1,bottom,12.25,12.75
+1,ascent,12.75,14

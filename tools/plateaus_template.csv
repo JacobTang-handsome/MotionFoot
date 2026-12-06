@@ -1,0 +1,8 @@
+channel,cycle,branch,force_n,start_s,end_s
+L_heel,A,load,0,0.5,2
+L_heel,A,load,49.03325,3,4.5
+L_heel,A,load,98.0665,6,7.5
+L_heel,A,load,147.09975,9,10.5
+L_heel,A,unload,98.0665,12,13.5
+L_heel,A,unload,49.03325,15,16.5
+L_heel,A,unload,0,18,19.5

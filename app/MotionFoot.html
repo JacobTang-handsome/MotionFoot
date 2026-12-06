@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MotionFoot · 双脚受力</title>
+<style>
+:root { color-scheme:dark; --ink:#eaf5f4; --muted:#a5bdbd; --mint:#61e7bf; --blue:#85b9ff; --line:#284244; --paper:#101e21; }
+* { box-sizing:border-box; }
+body { margin:0; background:#0a1416; color:var(--ink); font:15px/1.55 system-ui,-apple-system,sans-serif; }
+main { max-width:1060px; margin:auto; padding:clamp(16px,4vw,52px); }
+header { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; align-items:center; padding-bottom:20px; border-bottom:1px solid var(--line); }
+.brand { color:var(--mint); font-weight:720; letter-spacing:.07em; }
+h1 { margin:3px 0 0; font-size:clamp(25px,5vw,42px); line-height:1.2; letter-spacing:-.04em; }
+h2 { margin:0 0 9px; font-size:17px; }
+p { margin:4px 0; }
+button,.file { background:#182d30; border:1px solid #476367; border-radius:8px; color:var(--ink); font:inherit; padding:8px 13px; cursor:pointer; }
+.file { display:inline-block; }
+.file:focus-within,button:focus-visible, input:focus-visible, summary:focus-visible { outline:2px solid var(--mint); outline-offset:3px; }
+input[type=file] { position:absolute; width:1px; height:1px; padding:0; clip-path:inset(50%); }
+.actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+button:disabled { cursor:default; opacity:.5; }
+.status { min-height:44px; display:flex; gap:10px; justify-content:space-between; flex-wrap:wrap; align-items:center; }
+small,.muted,.status { color:var(--muted); }
+.grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:12px; }
+.panel { background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:17px; min-width:0; }
+.panel canvas { display:block; width:100%; height:auto; }
+.legend { display:flex; gap:12px; flex-wrap:wrap; color:var(--muted); font-size:12px; margin-bottom:6px; }
+.swatch { display:inline-block; width:9px; height:9px; border-radius:100%; margin-right:4px; }
+.numbers { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:14px 0; }
+.numbers div { border-top:1px solid var(--line); padding-top:8px; }
+.numbers b { display:block; font-size:clamp(16px,3.5vw,24px); font-variant-numeric:tabular-nums; }
+.numbers span { font-size:12px; color:var(--muted); }
+.playback { display:flex; gap:12px; align-items:center; margin-top:14px; }
+.time-controls { display:flex; flex-direction:column; gap:4px; width:100%; min-width:0; }
+input[type=range] { accent-color:var(--mint); width:100%; margin:0; }
+output { color:var(--muted); font-variant-numeric:tabular-nums; }
+details { border-top:1px solid var(--line); margin-top:22px; padding-top:11px; }
+summary { cursor:pointer; }
+@media(max-width:690px) { .grid { grid-template-columns:1fr; } .panel { padding:13px; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><div class="brand">MOTIONFOOT</div><h1>双脚受力</h1></div>
+  <div class="actions">
+    <button id="demo">合成示例</button>
+    <label class="file">导入分析 CSV<input id="file" type="file" accept=".csv,text/csv"></label>
+    <button id="live" hidden>连接实时采集</button>
+  </div>
+</header>
+<div class="status"><span id="source" role="status"></span><span id="quality"></span></div>
+<div class="grid">
+  <section class="panel">
+    <h2>测点与足内 CoP 估计</h2>
+    <div class="legend"><span>圆点颜色和大小表示局部法向力</span><span>十字表示估计点</span></div>
+    <canvas id="feet" width="620" height="450" aria-label="双脚八个测点及足内 CoP 估计轨迹"></canvas>
+    <small id="details"></small>
+  </section>
+  <section class="panel">
+    <h2>受力比例随时间变化</h2>
+    <div class="legend"><span><i class="swatch" style="background:#61e7bf"></i>左脚份额</span><span><i class="swatch" style="background:#85b9ff"></i>左前足</span><span><i class="swatch" style="background:#e7bd82"></i>右前足</span></div>
+    <canvas id="plot" width="690" height="305" aria-label="左脚份额和前足比例时间曲线"></canvas>
+    <div class="numbers">
+      <div><b id="share">—</b><span>左脚份额</span></div>
+      <div><b id="lf">—</b><span>左前足比例</span></div>
+      <div><b id="rf">—</b><span>右前足比例</span></div>
+    </div>
+    <div class="playback">
+      <button id="play" aria-label="播放或暂停">播放</button>
+      <div class="time-controls"><input type="range" id="seek" min="0" value="0" aria-label="回放进度"><output id="time"></output></div>
+    </div>
+  </section>
+</div>
+<details><summary>标定与数据说明</summary>
+<p class="muted">使用项目手册标定各测点并运行 <code>analyze</code> 生成回放文件。面板上的脚形与测点位置为示意，十字由标定坐标下四个测点的法向力加权得到。左脚份额与前足比例均以测点读数的和为基准。</p>
+<p class="muted">单次会话可拖动查看历史。超出标定范围或失去有效接触时，相应读数留空。</p></details>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const sites = ["heel","m1","m5","hallux"];
+const channels = ["L","R"].flatMap(side => sites.map(site => side + "_" + site + "_n"));
+const numbers = ["t_s","missing_before","left_share_pct","L_front_pct","R_front_pct",
+  "L_x_mm","L_y_mm","R_x_mm","R_y_mm",...channels];
+const lines = [["left_share_pct","#61e7bf"],["L_front_pct","#85b9ff"],["R_front_pct","#e7bd82"]];
+let rows = [], index = 0, title = "", live = false, playFrom = null, animation, liveRevision = 0;
+const isNumber = Number.isFinite;
+const percent = value => isNumber(value) ? value.toFixed(1) + "%" : "—";
+
+function parseCsv(csv) {
+  const [header,...items] = csv.replace(/^\uFEFF/,"").trim().split(/\r?\n/);
+  const keys = header.split(",");
+  if (new Set(keys).size !== keys.length || ![...numbers,"quality"].every(key => keys.includes(key))) {
+    throw new Error("请选择 MotionFoot analyze 生成的 CSV。");
+  }
+  const data = items.filter(Boolean).map((line,i) => {
+    const values = line.split(",");
+    if (values.length !== keys.length) throw new Error("第 " + (i+2) + " 行列数有误。");
+    const row = Object.fromEntries(keys.map((key,j) => [key,values[j]]));
+    for (const key of numbers) {
+      row[key] = row[key].trim() === "" ? null : Number(row[key]);
+      if (row[key] !== null && !isNumber(row[key])) throw new Error("第 " + (i+2) + " 行包含无效数字。");
+    }
+    return row;
+  });
+  if (!data.length || data.some((row,i) => !isNumber(row.t_s) || (i && row.t_s <= data[i-1].t_s))) {
+    throw new Error("回放需要按时间递增的样本。");
+  }
+  return data;
+}
+
+function synthetic() {
+  return Array.from({length:1201},(_,i) => {
+    const t = i / 100, wave = t < 2 ? 0 : Math.sin((t-2)*Math.PI/2)**2;
+    const left = 50 + 8 * wave * Math.sin(t);
+    const front = 52 + 20 * wave;
+    const row = {t_s:t, missing_before:0, quality:"ok", left_share_pct:left,
+      L_front_pct:front, R_front_pct:front-3};
+    for (const side of ["L","R"]) {
+      const total = 300 * (side === "L" ? left : 100-left)/50;
+      const ratio = row[side + "_front_pct"] / 100;
+      const force = [total*(1-ratio),total*ratio*.43,total*ratio*.35,total*ratio*.22];
+      sites.forEach((site,j) => row[side+"_"+site+"_n"] = force[j]);
+      row[side+"_x_mm"] = side === "L" ? 6*ratio : -6*ratio;
+      row[side+"_y_mm"] = 24*(1-ratio) + 175*ratio;
+    }
+    return row;
+  });
+}
+
+function ctx(id) {
+  const canvas = $(id), context = canvas.getContext("2d");
+  context.clearRect(0,0,canvas.width,canvas.height);
+  return [context,canvas.width,canvas.height];
+}
+
+function drawFeet(row) {
+  const [c] = ctx("feet");
+  c.font = "21px system-ui";
+  for (const [side,center,mirror] of [["L",177,1],["R",444,-1]]) {
+    c.save(); c.translate(center,0); c.scale(mirror,1);
+    c.beginPath(); c.moveTo(-37,355); c.bezierCurveTo(-64,321,-48,287,-60,232);
+    c.bezierCurveTo(-68,184,-98,128,-71,86); c.bezierCurveTo(-45,51,-15,21,26,22);
+    c.bezierCurveTo(83,22,92,72,79,125); c.bezierCurveTo(73,173,41,221,44,263);
+    c.bezierCurveTo(63,335,43,382,6,384); c.bezierCurveTo(-20,385,-30,371,-37,355);
+    c.closePath(); c.fillStyle="#182c30"; c.strokeStyle="#416365"; c.lineWidth=2; c.fill(); c.stroke();
+    c.restore();
+    const points = [[0,338],[47,130],[-48,151],[35,60]];
+    sites.forEach((site,i) => {
+      const [x,y] = points[i], n = row[side+"_"+site+"_n"];
+      const intensity = isNumber(n) ? Math.max(0,Math.min(1,n/150)) : 0;
+      c.beginPath(); c.arc(center+x*mirror,y,10+intensity*18,0,Math.PI*2);
+      c.fillStyle = "rgba(97,231,191,"+(isNumber(n) ? 0.18+intensity*0.82 : 0.04)+")";
+      c.strokeStyle = isNumber(n) ? "#61e7bf" : "#698487";
+      c.fill();c.stroke();
+    });
+    let dragging = false, last = null;
+    c.beginPath(); c.strokeStyle = "#e9f4f2"; c.lineWidth = 2.3;
+    const coords = sample => [sample[side+"_x_mm"],sample[side+"_y_mm"]];
+    const px = (x,y) => [center+x*1.34,371-y*1.42];
+    for (let i = index; i >= 0 && rows[i].t_s >= row.t_s-1.4; i--) {
+      const [x,y] = coords(rows[i]);
+      if (!isNumber(x) || !isNumber(y) || (last !== null && last-rows[i].t_s>.1)) {
+        dragging = false;
+      }
+      if (isNumber(x) && isNumber(y)) {
+        const [cx,cy] = px(x,y);
+        if (dragging) c.lineTo(cx,cy);
+        else c.moveTo(cx,cy);
+        dragging = !rows[i].missing_before;
+      }
+      last = rows[i].t_s;
+    }
+    c.stroke();
+    const [x,y] = coords(row);
+    if (isNumber(x) && isNumber(y)) {
+      const [cx,cy] = px(x,y);
+      c.beginPath(); c.moveTo(cx-8,cy); c.lineTo(cx+8,cy);
+      c.moveTo(cx,cy-8); c.lineTo(cx,cy+8); c.stroke();
+    }
+    c.fillStyle = "#a5bdbd"; c.textAlign = "center";
+    c.fillText(side === "L" ? "左脚" : "右脚",center,426);
+  }
+  const data = label => sites.map((site,i) => {
+    const value = row[label+"_"+site+"_n"];
+    return ["跟","一跖","五跖","拇趾"][i]+" "+(isNumber(value) ? value.toFixed(0)+" N" : "—");
+  }).join(" · ");
+  const cop = side => {
+    const [x,y] = [row[side+"_x_mm"],row[side+"_y_mm"]];
+    return isNumber(x) && isNumber(y) ? " ｜ CoP "+x.toFixed(0)+", "+y.toFixed(0)+" mm" : "";
+  };
+  $("details").textContent = "左 "+data("L")+cop("L")+" ｜ 右 "+data("R")+cop("R");
+}
+
+function drawPlot(row) {
+  const [c,w,h] = ctx("plot");
+  const x0=61, x1=w-18, y0=15, y1=h-38;
+  const start=rows[0].t_s, end=Math.max(start+.01,rows[rows.length-1].t_s);
+  const x = t => x0+(t-start)/(end-start)*(x1-x0);
+  const y = v => y1-v/100*(y1-y0);
+  c.font = "18px system-ui"; c.lineWidth=1;
+  for (const mark of [0,25,50,75,100]) {
+    c.strokeStyle="#345051"; c.beginPath(); c.moveTo(x0,y(mark)); c.lineTo(x1,y(mark)); c.stroke();
+    c.fillStyle="#a5bdbd"; c.textAlign="right"; c.fillText(mark+"%", x0-7, y(mark)+6);
+  }
+  for (const [key,color] of lines) {
+    c.beginPath(); c.strokeStyle=color; c.lineWidth=2.25;
+    let drawn = false, last = null;
+    for (const sample of rows) {
+      const value=sample[key];
+      if (!isNumber(value)) { drawn=false; continue; }
+      if (drawn && !sample.missing_before && sample.t_s-last<=.12) c.lineTo(x(sample.t_s),y(value));
+      else c.moveTo(x(sample.t_s),y(value));
+      drawn=true; last=sample.t_s;
+    }
+    c.stroke();
+  }
+  c.strokeStyle="#c6d3d3"; c.lineWidth=1;
+  c.beginPath(); c.moveTo(x(row.t_s),y0); c.lineTo(x(row.t_s),y1); c.stroke();
+  c.fillStyle="#a5bdbd"; c.textAlign="left"; c.fillText(start.toFixed(1)+" s",x0,h-9);
+  c.textAlign="right"; c.fillText(end.toFixed(1)+" s",x1,h-9);
+}
+
+function draw() {
+  const row = rows[index];
+  if (!row) return;
+  $("quality").textContent = row.quality === "ok" ? "当前帧有效" :
+    row.quality.split("|").map(flag => ({
+      adc_rail:"ADC 上轨",out_of_cal:"超出标定量程",uncalibrated:"有未标定通道",
+      gap:"之前缺帧 "+row.missing_before,low_contact:"有足部低接触",slow_scan:"扫描超时"
+    })[flag] || flag).join(" · ");
+  $("share").textContent=percent(row.left_share_pct);
+  $("lf").textContent=percent(row.L_front_pct);
+  $("rf").textContent=percent(row.R_front_pct);
+  $("time").textContent=row.t_s.toFixed(2)+" s";
+  $("seek").value=index;
+  drawFeet(row); drawPlot(row);
+}
+
+function pause() {
+  if (animation !== undefined) cancelAnimationFrame(animation);
+  animation=undefined; playFrom=null; $("play").textContent="播放";
+}
+
+function display(data,label,inLive=false) {
+  pause(); rows=data; title=label; index=inLive ? rows.length-1 : 0;
+  $("source").textContent=title;
+  $("seek").max=rows.length-1;
+  $("seek").disabled=inLive; $("play").disabled=inLive;
+  draw();
+}
+
+function stopLive() { live=false; liveRevision++; $("live").textContent="连接实时采集"; }
+$("demo").onclick=() => { stopLive(); display(synthetic(),"合成示例 · 无实测"); };
+$("file").onchange=async event => {
+  const file=event.target.files[0];
+  if (!file) return;
+  stopLive(); pause();
+  const revision = liveRevision;
+  try {
+    const data = parseCsv(await file.text());
+    if (revision === liveRevision) display(data,file.name);
+  }
+  catch(error) {
+    if (revision !== liveRevision) return;
+    $("seek").disabled=false; $("play").disabled=false;
+    $("source").textContent=error.message;
+  }
+  event.target.value="";
+};
+$("seek").oninput=event => { pause(); index=Number(event.target.value); draw(); };
+$("play").onclick=() => {
+  if (playFrom !== null) {pause(); return;}
+  if (index===rows.length-1) index=0;
+  const origin=rows[index].t_s;
+  playFrom=performance.now(); $("play").textContent="暂停";
+  function step(now) {
+    const target=origin+(now-playFrom)/1000;
+    while (index<rows.length-1 && rows[index+1].t_s<=target) index++;
+    draw();
+    if (index===rows.length-1) pause();
+    else animation=requestAnimationFrame(step);
+  }
+  animation=requestAnimationFrame(step);
+};
+
+if (location.hostname === "127.0.0.1" || location.hostname === "localhost") {
+  $("live").hidden=false;
+  $("live").onclick=async () => {
+    if (live) {
+      stopLive();
+      if (rows.length) display(rows,"实时采集已暂停 · 最近六秒");
+      return;
+    }
+    pause(); live=true; const revision=++liveRevision;
+    $("live").textContent="暂停实时采集"; $("seek").disabled=true; $("play").disabled=true;
+    $("source").textContent="正在连接采集端…";
+    while (live && revision===liveRevision) {
+      try {
+        const response=await fetch("/live",{cache:"no-store",signal:AbortSignal.timeout(1400)});
+        if (!response.ok) throw new Error("采集端不可达");
+        const data=await response.json();
+        if (!live || revision!==liveRevision) return;
+        if (data.rows.length && data.fresh) display(data.rows,"实时 · 实机标定",true);
+        else $("source").textContent="等待串口新帧";
+      } catch (_) {
+        if (live && revision===liveRevision) $("source").textContent="采集端未连接";
+      }
+      await new Promise(resolve => setTimeout(resolve,250));
+    }
+  };
+}
+display(synthetic(),"合成示例 · 无实测");
+</script>
+</body>
+</html>
